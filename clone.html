@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flappy Bird Pro Clone</title>
+<style>
+body, html{margin:0;padding:0;overflow:hidden;background:#70c5ce;font-family:Arial;}
+canvas{display:block;margin:auto;background:#70c5ce;}
+.screen{
+position:absolute;top:0;left:0;width:100%;height:100%;
+display:flex;flex-direction:column;justify-content:center;align-items:center;
+background:rgba(0,0,0,0.3);color:white;text-align:center;z-index:10;
+}
+.screen.hidden{display:none;}
+.screen h1{font-size:48px;margin-bottom:20px;text-shadow:3px 3px 0 #000;}
+.screen p{font-size:20px;text-shadow:2px 2px 0 #000;}
+.bird-preview{
+width:40px;height:40px;background:#ffd700;border-radius:50%;
+position:relative;animation:float 1.5s ease-in-out infinite;margin-top:30px;
+}
+.bird-preview::before{
+content:'';position:absolute;width:15px;height:12px;background:#ff8c00;
+right:-8px;top:50%;transform:translateY(-50%);
+clip-path:polygon(0 50%,100% 0,100% 100%);
+}
+.bird-preview::after{
+content:'';position:absolute;width:8px;height:8px;background:#000;
+border-radius:50%;top:12px;right:5px;
+}
+@keyframes float{0%,100%{transform:translateY(0);}50%{transform:translateY(-15px);}}
+#scoreDisplay{position:absolute;top:30px;left:50%;transform:translateX(-50%);font-size:48px;font-weight:bold;color:white;text-shadow:3px 3px 0 #000;z-index:5;}
+#scoreDisplay.hidden{display:none;}
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+<div id="startScreen" class="screen">
+<h1>Flappy Bird Pro</h1>
+<p>Click or Press Space to Start</p>
+<div class="bird-preview"></div>
+</div>
+<div id="gameOverScreen" class="screen hidden">
+<h1>Game Over</h1>
+<p class="score-display">Score: <span id="finalScore">0</span></p>
+<p class="score-display">Best: <span id="bestScore">0</span></p>
+<p>Click or Press Space to Restart</p>
+</div>
+<div id="scoreDisplay" class="hidden">0</div>
+
+<script>
+// ====== Setup ======
+const canvas=document.getElementById('gameCanvas');
+const ctx=canvas.getContext('2d');
+canvas.width=400; canvas.height=600;
+
+let bird={x:80,y:300,width:34,height:24,vy:0,rotation:0};
+let gravity=0.5, jump=-8;
+let pipes=[], score=0, bestScore=localStorage.getItem('flappyProHigh')||0;
+let frameCount=0, pipeGap=150, pipeWidth=60, pipeSpeed=2;
+let gameState='start';
+let groundHeight=150, groundX=0, groundSpeed=2;
+
+const startScreen=document.getElementById('startScreen');
+const gameOverScreen=document.getElementById('gameOverScreen');
+const scoreDisplay=document.getElementById('scoreDisplay');
+const finalScoreEl=document.getElementById('finalScore');
+const bestScoreEl=document.getElementById('bestScore');
+bestScoreEl.textContent=bestScore;
+
+// ====== Input ======
+function flap(){if(gameState==='start'){startGame();}else if(gameState==='playing'){bird.vy=jump;}else if(gameState==='gameOver'){resetGame();}}
+document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();flap();}});
+canvas.addEventListener('click',flap);
+document.addEventListener('click',e=>{if(e.target!==canvas){flap();}});
+
+// ====== Game Functions ======
+function startGame(){gameState='playing';startScreen.classList.add('hidden');scoreDisplay.classList.remove('hidden');bird.y=300;bird.vy=0;score=0;pipes=[];frameCount=0;scoreDisplay.textContent=score;}
+function resetGame(){gameState='start';gameOverScreen.classList.add('hidden');startScreen.classList.remove('hidden');scoreDisplay.classList.add('hidden');bird.y=300;bird.vy=0;pipes=[];score=0;frameCount=0;}
+function createPipe(){const minHeight=50;const maxHeight=canvas.height-groundHeight-pipeGap-minHeight;const topHeight=Math.floor(Math.random()*(maxHeight-minHeight+1))+minHeight;pipes.push({x:canvas.width,topHeight:topHeight,bottomY:topHeight+pipeGap,counted:false});}
+
+// ====== Draw ======
+function drawBird(){
+ctx.save();
+ctx.translate(bird.x+bird.width/2,bird.y+bird.height/2);
+bird.rotation=Math.max(-25,Math.min(90,bird.vy*2));
+ctx.rotate(bird.rotation*Math.PI/180);
+// body
+ctx.fillStyle='#ffd700'; ctx.beginPath(); ctx.arc(0,0,17,0,Math.PI*2); ctx.fill();
+// wing
+ctx.fillStyle='#ffed4e'; ctx.beginPath(); ctx.ellipse(-5,5,8,12,-20*Math.PI/180,0,Math.PI*2); ctx.fill();
+// beak
+ctx.fillStyle='#ff8c00'; ctx.beginPath(); ctx.moveTo(10,0); ctx.lineTo(20,-3); ctx.lineTo(20,3); ctx.closePath(); ctx.fill();
+// eye
+ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(8,-5,5,0,Math.PI*2); ctx.fill();
+ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(10,-5,3,0,Math.PI*2); ctx.fill();
+ctx.restore();
+}
+function drawPipe(pipe){
+ctx.fillStyle='#5cb85c'; ctx.fillRect(pipe.x,0,pipeWidth,pipe.topHeight);ctx.strokeStyle='#4a9d4a';ctx.lineWidth=3;ctx.strokeRect(pipe.x,0,pipeWidth,pipe.topHeight);
+ctx.fillStyle='#6cd16c'; ctx.fillRect(pipe.x-5,pipe.topHeight-30,pipeWidth+10,30);ctx.strokeRect(pipe.x-5,pipe.topHeight-30,pipeWidth+10,30);
+ctx.fillStyle='#5cb85c'; ctx.fillRect(pipe.x,pipe.bottomY,pipeWidth,canvas.height-pipe.bottomY-groundHeight);ctx.strokeRect(pipe.x,pipe.bottomY,pipeWidth,canvas.height-pipe.bottomY-groundHeight);
+ctx.fillStyle='#6cd16c'; ctx.fillRect(pipe.x-5,pipe.bottomY,pipeWidth+10,30);ctx.strokeRect(pipe.x-5,pipe.bottomY,pipeWidth+10,30);
+}
+function drawGround(){
+const groundY=canvas.height-groundHeight;
+ctx.fillStyle='#ded895'; ctx.fillRect(0,groundY,canvas.width,groundHeight);
+ctx.fillStyle='#c4b87c'; for(let i=0;i<canvas.width+40;i+=40){const x=(i+groundX)%(canvas.width+40); ctx.fillRect(x-20,groundY,20,10);}
+ctx.strokeStyle='#c4b87c'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(0,groundY); ctx.lineTo(canvas.width,groundY); ctx.stroke();
+}
+function drawBackground(){ctx.fillStyle='#70c5ce'; ctx.fillRect(0,0,canvas.width,canvas.height-groundHeight);}
+function draw(){drawBackground();for(let pipe of pipes){drawPipe(pipe);}drawGround();drawBird();}
+
+// ====== Update ======
+function update(){
+if(gameState!=='playing') return;
+frameCount++;
+bird.vy+=gravity; bird.y+=bird.vy;
+if(frameCount%100===0) createPipe();
+for(let i=pipes.length-1;i>=0;i--){pipes[i].x-=pipeSpeed;
+if(!pipes[i].counted && pipes[i].x+pipeWidth<bird.x){score++;pipes[i].counted=true;scoreDisplay.textContent=score;}
+if(pipes[i].x+pipeWidth<0){pipes.splice(i,1);}}
+groundX-=groundSpeed;if(groundX<=-40) groundX=0;
+checkCollisions();
+}
+function checkCollisions(){
+const groundY=canvas.height-groundHeight;
+if(bird.y+bird.height>=groundY || bird.y<=0){gameOver();return;}
+for(let pipe of pipes){if(bird.x+bird.width>pipe.x && bird.x<pipe.x+pipeWidth){if(bird.y<pipe.topHeight||bird.y+bird.height>pipe.bottomY){gameOver();return;}}}
+}
+function gameOver(){
+gameState='gameOver';
+if(score>bestScore){bestScore=score;localStorage.setItem('flappyProHigh',bestScore);}
+finalScoreEl.textContent=score; bestScoreEl.textContent=bestScore;
+gameOverScreen.classList.remove('hidden'); scoreDisplay.classList.add('hidden');
+}
+
+// ====== Game Loop ======
+function gameLoop(){update();draw();requestAnimationFrame(gameLoop);}
+gameLoop();
+
+</script>
+
+</body>
+</html>
